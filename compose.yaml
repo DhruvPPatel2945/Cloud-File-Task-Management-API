@@ -1,4 +1,16 @@
 services:
+  floci:
+    image: floci/floci:latest
+    container_name: task_api_floci
+    ports:
+      - "4566:4566"
+    environment:
+      FLOCI_HOSTNAME: floci
+      FLOCI_STORAGE_MODE: persistent
+      FLOCI_STORAGE_PERSISTENT_PATH: /app/data
+    volumes:
+      - floci_data:/app/data
+
   db:
     image: postgres:16
     container_name: task_api_db
@@ -12,12 +24,11 @@ services:
       - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-
     healthcheck:
       test:
         [
           "CMD-SHELL",
-          "pg_isready -U postgres -d postgres"
+          "pg_isready -U postgres -d task_api"
         ]
       interval: 5s
       timeout: 5s
@@ -37,7 +48,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
-
+      floci:
+        condition: service_healthy
 
 volumes:
   postgres_data:
+  floci_data:
