@@ -17,17 +17,27 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = Field(default=30, gt=0)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 
+    s3_endpoint_url: str = Field(min_length=1)
+    s3_public_endpoint_url: str = Field(min_length=1)
+    s3_bucket_name: str = Field(min_length=1)
+    aws_access_key_id: str = Field(min_length=1)
+    aws_secret_access_key: str = Field(min_length=1)
+    aws_region: str = "us-east-1"
+    s3_presigned_url_ttl_seconds: int = Field(default=60, gt=0, le=3600)
+    max_upload_bytes: int = Field(default=5 * 1024 * 1024, gt=0)
+
 
 try:
     settings = Settings()
 except ValidationError as exc:
     raise RuntimeError(
         "Invalid or missing configuration. Copy .env.example to .env, "
-        "then set DATABASE_URL and a JWT_SECRET_KEY of at least 32 characters."
+        "then set DATABASE_URL, a JWT_SECRET_KEY of at least 32 characters, "
+        "and S3/Floci storage variables."
     ) from exc
 
 
-# Keep these names because app/security.py already imports them.
+# Export module-level constants for existing imports.
 DATABASE_URL = settings.database_url
 JWT_SECRET_KEY = settings.jwt_secret_key
 JWT_ALGORITHM = settings.jwt_algorithm

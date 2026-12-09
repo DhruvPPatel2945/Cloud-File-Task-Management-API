@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from . import db_models
 from .auth import router as auth_router
 from .database import get_db
+from .files import router as files_router
 from .model import TaskCreate, TaskResponse, TaskUpdate
 from .security import get_current_user
 
@@ -25,8 +26,9 @@ from .security import get_current_user
 
 
 
-app = FastAPI(title="Task API - Phase 3 Authentication")
+app = FastAPI(title="Cloud File & Task Management API")
 app.include_router(auth_router)
+app.include_router(files_router)
 
 @app.get("/health")
 def health():
