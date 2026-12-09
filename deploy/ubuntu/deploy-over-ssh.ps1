@@ -25,6 +25,9 @@ if [ ! -f .env ]; then
   JWT_SECRET=`$(python3 -c "import secrets; print(secrets.token_hex(32))")
   sed -i "s|^JWT_SECRET_KEY=.*|JWT_SECRET_KEY=`$JWT_SECRET|" .env
 fi
+if [ ! -f nginx/certs/selfsigned.crt ] || [ ! -f nginx/certs/selfsigned.key ]; then
+  bash scripts/generate_certs.sh nginx/certs
+fi
 docker compose up -d --build --wait db floci
 docker compose run --rm --no-deps -v "$AppDir/.env:/app/.env" --entrypoint python api /app/scripts/bootstrap_floci_iam.py --endpoint http://floci:4566 --write-env /app/.env
 docker compose up -d --build --wait

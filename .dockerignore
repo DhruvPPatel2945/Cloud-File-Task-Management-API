@@ -5,6 +5,6 @@ __pycache__/
 *.py[cod]
 *.db
 *.sqlite*
-*.log
 .env
 *.sql
+nginx/certs/

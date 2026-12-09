@@ -37,12 +37,16 @@ if [[ ! -f .env ]]; then
   echo "Created .env from .env.example with fresh JWT secret."
 fi
 
+if [[ ! -f nginx/certs/selfsigned.crt || ! -f nginx/certs/selfsigned.key ]]; then
+  bash scripts/generate_certs.sh nginx/certs
+fi
+
 docker compose up -d --build --wait db floci
 docker compose run --rm --no-deps -v "${APP_DIR}/.env:/app/.env" --entrypoint python api /app/scripts/bootstrap_floci_iam.py --endpoint http://floci:4566 --write-env /app/.env
 docker compose up -d --build --wait
 docker compose exec -T api alembic upgrade head
 docker compose ps
-curl -fsS http://127.0.0.1:8000/health || curl -kfsS https://127.0.0.1/health
+curl -fsS --cacert nginx/certs/selfsigned.crt https://localhost/health
 echo ""
 echo "Deployment verified."
 REMOTE
