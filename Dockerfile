@@ -13,6 +13,7 @@ RUN python -m pip install --no-cache-dir -r requirements.txt
 
 COPY --chown=appuser:appgroup app ./app
 COPY --chown=appuser:appgroup alembic ./alembic
+COPY --chown=appuser:appgroup scripts ./scripts
 COPY --chown=appuser:appgroup alembic.ini .
 
 USER appuser
