@@ -1,3 +1,4 @@
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -17,6 +18,7 @@ from .security import (
 
 
 router = APIRouter(tags=["authentication"])
+logger = logging.getLogger("task_api.auth")
 
 
 @router.post(
@@ -61,6 +63,7 @@ def register(
         )
 
     db.refresh(user)
+    logger.info("user_registered", extra={"fields": {"user_id": user.id}})
     return user
 
 
@@ -88,6 +91,7 @@ def login(
             "constant-dummy-password-used-for-timing"
         ),
     ):
+        logger.warning("login_failed")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
@@ -95,6 +99,7 @@ def login(
         )
 
     token = create_access_token(user.id)
+    logger.info("login_succeeded", extra={"fields": {"user_id": user.id}})
     return TokenResponse(access_token=token)
 
 

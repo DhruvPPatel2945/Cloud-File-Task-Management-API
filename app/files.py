@@ -1,3 +1,4 @@
+import logging
 import uuid
 from pathlib import Path
 from typing import Annotated, Optional
@@ -24,6 +25,14 @@ from .storage import get_public_s3_client, get_s3_client
 
 
 router = APIRouter(prefix="/files", tags=["files"])
+logger = logging.getLogger("task_api.files")
+
+
+def _log_file_event(event: str, *, user_id: int, file_id: int, size_bytes: Optional[int] = None) -> None:
+    fields = {"user_id": user_id, "file_id": file_id}
+    if size_bytes is not None:
+        fields["size_bytes"] = size_bytes
+    logger.info(event, extra={"fields": fields})
 
 ALLOWED_FILE_SIGNATURES = {
     "application/pdf": b"%PDF-",
@@ -150,6 +159,7 @@ def upload_file(
             detail="Could not save file metadata",
         )
 
+    _log_file_event("file_uploaded", user_id=current_user.id, file_id=record.id, size_bytes=record.size_bytes)
     return record
 
 
@@ -212,6 +222,7 @@ def get_download_url(
             detail="Could not create a download link",
         )
 
+    _log_file_event("file_download_url_issued", user_id=current_user.id, file_id=stored_file.id)
     return FileDownloadResponse(
         download_url=url,
         expires_in=settings.s3_presigned_url_ttl_seconds,
@@ -244,4 +255,5 @@ def delete_file(
 
     db.delete(stored_file)
     db.commit()
+    _log_file_event("file_deleted", user_id=current_user.id, file_id=file_id)
     return {"message": "File deleted"}

@@ -47,6 +47,17 @@ class FakeS3Client:
         self.fail_on_put = False
         self.fail_on_delete = False
         self.fail_on_presign = False
+        self.fail_on_head = False
+
+    def head_bucket(self, *, Bucket: str):
+        if self.fail_on_head:
+            from botocore.exceptions import ClientError
+
+            raise ClientError(
+                {"Error": {"Code": "NoSuchBucket", "Message": "Simulated missing bucket"}},
+                "HeadBucket",
+            )
+        return {"ResponseMetadata": {"HTTPStatusCode": 200}}
 
     def put_object(self, *, Bucket: str, Key: str, Body: bytes, ContentType: str):
         if self.fail_on_put:

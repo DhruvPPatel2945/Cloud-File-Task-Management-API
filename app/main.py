@@ -1,30 +1,29 @@
 import logging
 import time
+import uuid
+from datetime import datetime, timezone
+from typing import Annotated
+
+from botocore.exceptions import BotoCoreError, ClientError
+from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from .logging_config import configure_logging
 
 configure_logging()
 logger = logging.getLogger("task_api")
 
-from datetime import datetime, timezone
-from typing import Annotated
-
-from fastapi import Depends, FastAPI, HTTPException
-from sqlalchemy.orm import Session
-
 from . import db_models
 from .auth import router as auth_router
+from .config import settings
 from .database import get_db
 from .files import router as files_router
 from .iam import authorize_action, router as iam_router
 from .model import TaskCreate, TaskResponse, TaskUpdate
 from .security import get_current_user
-
-
-# Best-effort table creation at import so TestClient without
-# lifespan context still works when DB is reachable.
-# Never crash import if DB is down.
-
+from .storage import get_s3_client
 
 
 app = FastAPI(title="Cloud File & Task Management API")
@@ -32,13 +31,11 @@ app.include_router(auth_router)
 app.include_router(iam_router)
 app.include_router(files_router)
 
-@app.get("/health")
-def health():
-    return {"status": "healthy"}
 
 @app.middleware("http")
-async def log_requests(request, call_next):
+async def log_requests(request: Request, call_next):
     started_at = time.perf_counter()
+    request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
 
     try:
         response = await call_next(request)
@@ -47,6 +44,7 @@ async def log_requests(request, call_next):
             "request_failed",
             extra={
                 "fields": {
+                    "request_id": request_id,
                     "method": request.method,
                     "path": request.url.path,
                     "error_type": type(exc).__name__,
@@ -56,11 +54,13 @@ async def log_requests(request, call_next):
         raise
 
     elapsed_ms = round((time.perf_counter() - started_at) * 1000, 2)
+    response.headers["X-Request-ID"] = request_id
 
     logger.info(
         "request_completed",
         extra={
             "fields": {
+                "request_id": request_id,
                 "method": request.method,
                 "path": request.url.path,
                 "status_code": response.status_code,
@@ -70,6 +70,48 @@ async def log_requests(request, call_next):
     )
 
     return response
+
+
+@app.get("/health")
+def health():
+    return {"status": "healthy"}
+
+
+@app.get("/health/ready")
+def readiness(
+    db: Session = Depends(get_db),
+    s3=Depends(get_s3_client),
+):
+    checks = {"database": "ok", "storage": "ok"}
+
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception as exc:
+        checks["database"] = "error"
+        logger.error(
+            "readiness_check_failed",
+            extra={"fields": {"component": "database", "error_type": type(exc).__name__}},
+        )
+
+    try:
+        s3.head_bucket(Bucket=settings.s3_bucket_name)
+    except (BotoCoreError, ClientError, Exception) as exc:
+        checks["storage"] = "error"
+        logger.error(
+            "readiness_check_failed",
+            extra={"fields": {"component": "storage", "error_type": type(exc).__name__}},
+        )
+
+    is_ready = all(value == "ok" for value in checks.values())
+    status_code = status.HTTP_200_OK if is_ready else status.HTTP_503_SERVICE_UNAVAILABLE
+    return JSONResponse(
+        status_code=status_code,
+        content={
+            "status": "ready" if is_ready else "degraded",
+            "checks": checks,
+        },
+    )
+
 
 def _get_owned_task(
     task_id: int,
