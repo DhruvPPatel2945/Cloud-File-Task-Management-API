@@ -16,6 +16,7 @@ from . import db_models
 from .auth import router as auth_router
 from .database import get_db
 from .files import router as files_router
+from .iam import authorize_action, router as iam_router
 from .model import TaskCreate, TaskResponse, TaskUpdate
 from .security import get_current_user
 
@@ -28,6 +29,7 @@ from .security import get_current_user
 
 app = FastAPI(title="Cloud File & Task Management API")
 app.include_router(auth_router)
+app.include_router(iam_router)
 app.include_router(files_router)
 
 @app.get("/health")
@@ -98,6 +100,7 @@ def create_task(
     ],
     db: Session = Depends(get_db),
 ):
+    authorize_action(current_user, "tasks:create")
     new_task = db_models.Task(
         title=data.title,
         description=data.description,
@@ -118,6 +121,7 @@ def list_tasks(
     ],
     db: Session = Depends(get_db),
 ):
+    authorize_action(current_user, "tasks:read")
     return (
         db.query(db_models.Task)
         .filter(db_models.Task.user_id == current_user.id)
@@ -134,6 +138,7 @@ def get_task(
     ],
     db: Session = Depends(get_db),
 ):
+    authorize_action(current_user, "tasks:read")
     return _get_owned_task(task_id, current_user.id, db)
 
 
@@ -147,6 +152,7 @@ def update_task(
     ],
     db: Session = Depends(get_db),
 ):
+    authorize_action(current_user, "tasks:update")
     task = _get_owned_task(task_id, current_user.id, db)
 
     if data.title is not None:
@@ -171,6 +177,7 @@ def delete_task(
     ],
     db: Session = Depends(get_db),
 ):
+    authorize_action(current_user, "tasks:delete")
     task = _get_owned_task(task_id, current_user.id, db)
 
     db.delete(task)

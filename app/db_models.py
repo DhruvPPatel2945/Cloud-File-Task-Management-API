@@ -50,6 +50,7 @@ class User(Base):
     id = Column(Integer, primary_key=True, index=True)
     email = Column(String(320), nullable=False)
     hashed_password = Column(String(255), nullable=False)
+    role = Column(String(32), nullable=False, default="member", server_default="member")
     created_at = Column(
         DateTime(timezone=True),
         nullable=False,

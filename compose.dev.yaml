@@ -1,0 +1,7 @@
+# Optional local-development Compose override that exposes PostgreSQL on
+# localhost:5433 when running host-side Alembic or psql commands.
+# Usage: docker compose -f compose.yaml -f compose.dev.yaml up -d
+services:
+  db:
+    ports:
+      - "127.0.0.1:5433:5432"

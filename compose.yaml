@@ -3,37 +3,45 @@ services:
     image: floci/floci:latest
     container_name: task_api_floci
     ports:
-      - "4566:4566"
+      # Loopback-only so host browsers can fetch short-lived presigned URLs
+      # while Floci enforces IAM policies and SigV4 signatures.
+      - "127.0.0.1:4566:4566"
     environment:
       FLOCI_HOSTNAME: floci
       FLOCI_STORAGE_MODE: persistent
       FLOCI_STORAGE_PERSISTENT_PATH: /app/data
+      FLOCI_SERVICES_IAM_ENFORCEMENT_ENABLED: "true"
+      FLOCI_SERVICES_S3_ENFORCE_AUTH: "true"
+      FLOCI_AUTH_VALIDATE_SIGNATURES: "true"
     volumes:
       - floci_data:/app/data
+    networks:
+      - internal_net
+      - public_net
 
   db:
     image: postgres:16
     container_name: task_api_db
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: task_api
-    ports:
-      # Host 5432 is occupied by the local Windows PostgreSQL install,
-      # so the container is exposed on 5433 to avoid the clash.
-      - "5433:5432"
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-task_api}
+    # No host port published by default: PostgreSQL is reachable only inside
+    # internal_net. Use `compose.dev.yaml` if you need host access on 5433.
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
       test:
         [
           "CMD-SHELL",
-          "pg_isready -U postgres -d task_api"
+          "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-task_api}"
         ]
       interval: 5s
       timeout: 5s
       retries: 10
       start_period: 10s
+    networks:
+      - internal_net
 
   api:
     build:
@@ -42,7 +50,7 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/task_api
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-task_api}
     ports:
       - "8000:8000"
     depends_on:
@@ -50,7 +58,17 @@ services:
         condition: service_healthy
       floci:
         condition: service_healthy
+    networks:
+      - public_net
+      - internal_net
 
 volumes:
   postgres_data:
   floci_data:
+
+networks:
+  public_net:
+    driver: bridge
+  internal_net:
+    driver: bridge
+    internal: true

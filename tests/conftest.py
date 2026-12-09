@@ -95,6 +95,12 @@ def fake_s3():
 
 
 @pytest.fixture
+def db_session():
+    with TestingSessionLocal() as session:
+        yield session
+
+
+@pytest.fixture
 def client(fake_s3):
     Base.metadata.drop_all(bind=TEST_ENGINE)
     Base.metadata.create_all(bind=TEST_ENGINE)

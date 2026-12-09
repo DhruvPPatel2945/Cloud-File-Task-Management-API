@@ -18,6 +18,7 @@ from . import db_models
 from .config import settings
 from .database import get_db
 from .file_models import FileDownloadResponse, FileMetadataResponse
+from .iam import authorize_action
 from .security import get_current_user
 from .storage import get_public_s3_client, get_s3_client
 
@@ -64,6 +65,7 @@ def upload_file(
     file: UploadFile = File(...),
     task_id: Optional[int] = Query(default=None),
 ):
+    authorize_action(current_user, "files:upload")
     if task_id is not None:
         owned_task = (
             db.query(db_models.Task)
@@ -159,6 +161,7 @@ def list_files(
     ],
     db: Session = Depends(get_db),
 ):
+    authorize_action(current_user, "files:read")
     return (
         db.query(db_models.StoredFile)
         .filter(db_models.StoredFile.user_id == current_user.id)
@@ -176,6 +179,7 @@ def get_file_metadata(
     ],
     db: Session = Depends(get_db),
 ):
+    authorize_action(current_user, "files:read")
     return get_owned_file(file_id, current_user.id, db)
 
 
@@ -189,6 +193,7 @@ def get_download_url(
     db: Session = Depends(get_db),
     s3=Depends(get_public_s3_client),
 ):
+    authorize_action(current_user, "files:download")
     stored_file = get_owned_file(file_id, current_user.id, db)
 
     try:
@@ -223,6 +228,7 @@ def delete_file(
     db: Session = Depends(get_db),
     s3=Depends(get_s3_client),
 ):
+    authorize_action(current_user, "files:delete")
     stored_file = get_owned_file(file_id, current_user.id, db)
 
     try:
